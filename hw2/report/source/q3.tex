@@ -1,0 +1,75 @@
+% Q3 -- the answer environment contains text only; floats are placed after it.
+\begin{answer}[Q3. Discuss and plot loss curves under $\epsilon$ values of $(0.1, 0.2, 0.3, 0.4)$ on MC, SARSA, and Q-Learning]
+
+\textbf{Definition.} The estimation loss of a transition is the absolute value of the error term of the update rule, i.e.\ the quantity multiplied by $\alpha$:
+\begin{align*}
+\text{MC:}\quad & |G_t-Q(S_t,A_t)|, \\
+\text{SARSA:}\quad & |R_{t+1}+\gamma Q(S_{t+1},A_{t+1})-Q(S_t,A_t)|, \\
+\text{Q-Learning:}\quad & |R_{t+1}+\gamma \max_{a'}Q(S_{t+1},a')-Q(S_t,A_t)| .
+\end{align*}
+At the last transition of an episode (the step taken in the terminal state), the bootstrap term is dropped for SARSA and Q-Learning, so the target is just $R_{t+1}$. For MC the loss is evaluated with the current $Q$ right before each update in the backward pass over the episode. For Q-Learning the loss is computed for every transition that the agent actually takes, with the current $Q$ at that time, and \emph{not} on the transitions sampled from the replay buffer. The loss of an episode is the mean over its transitions, and the curve at episode $m$ is the average of this value over episodes $m-9,\dots,m$. We use the same runs as in Q2 (one run per setting, $\gamma=0.9$, learning rate $0.01$, 100000 episodes for MC and SARSA, 50000 for Q-Learning), and the $y$-axis of the figures is logarithmic.
+
+\textbf{Effect of $\epsilon$ on MC and SARSA.} For MC and SARSA the loss first decreases quickly and then settles at a floor that depends on $\epsilon$; the 10000-episode block means are almost constant after about 20000--50000 episodes (e.g.\ SARSA, $\epsilon=0.1$: $0.0157, 0.0152, 0.0149, 0.0149, 0.0141$). The floor increases monotonically with $\epsilon$ (Table~\ref{tab:q3_final}): MC $0.031\to0.053\to0.075\to0.100$ and SARSA $0.014\to0.028\to0.043\to0.058$ for $\epsilon=0.1,\dots,0.4$ (mean of the last 10000 episodes). The differences between the $\epsilon$ values are much larger than the block-to-block standard deviations (at most $0.0053$). Both are on-policy methods whose $Q$ estimates the value of the $\epsilon$-greedy policy: the target of a transition depends on a random action (SARSA) or on the whole random continuation of the episode (MC), so even when $Q$ is already close to the value of the behaviour policy, the realized error of a single transition does not vanish, and it becomes larger when more random actions are taken. MC has the largest loss at every $\epsilon$ (about 1.7--2.2 times that of SARSA), which is consistent with an MC target accumulating the randomness of all later steps, while a SARSA target contains only one random action plus a bootstrapped estimate. These explanations follow from the form of the targets; we did not run additional experiments to isolate them.
+
+\textbf{Q-Learning.} Q-Learning behaves differently: its loss keeps decreasing during the whole run and it is orders of magnitude smaller (mean over the last 10000 episodes: $3.2\times10^{-4}$, $6.5\times10^{-5}$, $2.7\times10^{-6}$, $4.6\times10^{-8}$ for $\epsilon=0.1,\dots,0.4$; many windows reach values extremely close to zero, visible as spikes at the bottom of the figure). The target $R+\gamma\max_{a'}Q(S',a')$ does not depend on the action taken next, and in this maze the transitions and rewards are deterministic (only the start state is random), so the error tends to $0$ once $Q$ reaches its fixed point, whatever $\epsilon$ is. In contrast to MC and SARSA, the loss of Q-Learning therefore \emph{decreases} with $\epsilon$ in our runs, and it also decays faster for larger $\epsilon$ (after 50000 episodes the loss for $\epsilon=0.1$ and $0.2$ is still decreasing, while for $\epsilon=0.4$ it is already about $10^{-8}$). We did not investigate why exploration speeds up the decay; one plausible reason is that a larger $\epsilon$ puts more different state--action pairs into the replay buffer, so that all entries of $Q$ get updated more often, but this is a hypothesis that we did not test.
+
+\textbf{Early phase.} In the first 100 episodes the losses are large (MC $0.46$--$0.57$, SARSA $0.22$--$0.23$, Q-Learning $0.23$--$0.25$), and they show no systematic dependence on $\epsilon$ (as $Q$ is still far from the targets); MC starts with the highest loss. Between episodes 1000 and 9999 the mean loss is already clearly lower for Q-Learning ($0.019$--$0.024$) than for SARSA ($0.069$--$0.095$) and MC ($0.079$--$0.132$) (Table~\ref{tab:q3_early}). In terms of the loss, Q-Learning therefore decays fastest, and because its target does not depend on the exploratory action its loss can reach almost zero. This is a different view from the learning curves of Q2, where MC improved fastest in terms of return in the first few hundred episodes; the two quantities measure different things (policy quality versus the consistency of $Q$ with its own targets).
+
+\textbf{Remark.} The losses of the three methods are defined with different targets and different update schedules, so only the trends with respect to $\epsilon$ and the speed of decay should be compared across algorithms, not the absolute values.
+
+\end{answer}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcccc}
+        \hline
+        & $\epsilon=0.1$ & $\epsilon=0.2$ & $\epsilon=0.3$ & $\epsilon=0.4$ \\
+        \hline
+        MC         & $0.0314\pm0.0019$ & $0.0533\pm0.0021$ & $0.0753\pm0.0033$ & $0.1003\pm0.0053$ \\
+        SARSA      & $0.0141\pm0.0007$ & $0.0280\pm0.0008$ & $0.0430\pm0.0009$ & $0.0584\pm0.0013$ \\
+        Q-Learning & $3.2\times10^{-4}$ & $6.5\times10^{-5}$ & $2.7\times10^{-6}$ & $4.6\times10^{-8}$ \\
+        \hline
+    \end{tabular}
+    \caption{Mean rolling loss over the last 10000 episodes ($\pm$ standard deviation of the ten 1000-episode block means; for Q-Learning the block spread is of the same order as the mean and is omitted). One run per setting.}
+    \label{tab:q3_final}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llcccc}
+        \hline
+        & & $\epsilon=0.1$ & $\epsilon=0.2$ & $\epsilon=0.3$ & $\epsilon=0.4$ \\
+        \hline
+        MC         & episodes 0--99     & 0.565 & 0.493 & 0.550 & 0.462 \\
+        SARSA      & episodes 0--99     & 0.226 & 0.230 & 0.224 & 0.226 \\
+        Q-Learning & episodes 0--99     & 0.253 & 0.253 & 0.247 & 0.234 \\
+        \hline
+        MC         & episodes 1000--9999 & 0.079 & 0.101 & 0.109 & 0.132 \\
+        SARSA      & episodes 1000--9999 & 0.069 & 0.080 & 0.087 & 0.095 \\
+        Q-Learning & episodes 1000--9999 & 0.024 & 0.023 & 0.021 & 0.019 \\
+        \hline
+    \end{tabular}
+    \caption{Mean of the rolling loss over early episode windows.}
+    \label{tab:q3_early}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/MC_loss.png}
+    \caption{MC control: loss curves for $\epsilon=0.1,0.2,0.3,0.4$ (rolling average over the last 10 episodes, logarithmic $y$-axis).}
+    \label{fig:q3_mc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/SARSA_loss.png}
+    \caption{SARSA: loss curves for $\epsilon=0.1,0.2,0.3,0.4$ (rolling average over the last 10 episodes, logarithmic $y$-axis).}
+    \label{fig:q3_sarsa}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/Q-Learning_loss.png}
+    \caption{Q-Learning: loss curves for $\epsilon=0.1,0.2,0.3,0.4$ (rolling average over the last 10 episodes, logarithmic $y$-axis; 50000 episodes in total).}
+    \label{fig:q3_q}
+\end{figure}

@@ -1,0 +1,67 @@
+% Q2 -- the answer environment contains text only; floats are placed after it.
+\begin{answer}[Q2. Discuss and plot learning curves under $\epsilon$ values of $(0.1, 0.2, 0.3, 0.4)$ on MC, SARSA, and Q-Learning]
+
+\textbf{Setup and definition.} We trained every-visit MC control (constant step size), SARSA and Q-Learning (replay buffer 10000, update every 200 transitions, batch size 500) with $\epsilon\in\{0.1,0.2,0.3,0.4\}$, $\gamma=0.9$, learning rate $0.01$, step reward $-0.1$, goal reward $+1$ and trap reward $-1$. Each configuration was run \emph{once} (agent seed 1), for 100000 episodes (MC, SARSA) or 50000 episodes (Q-Learning); episodes start in a uniformly random state of the maze, including the terminal states. The return of an episode is the \emph{undiscounted} sum of its rewards, and the curve at episode $m$ is the average over episodes $m-9,\dots,m$ (fewer at the beginning). The returns are collected while training, i.e.\ they are the returns of the $\epsilon$-greedy behaviour policy, not of the greedy policy. Because the start state is random, a single episode already ranges from $-1$ (starting in the trap) to about $+1$ (starting in or next to the goal), so the 10-episode average is inherently noisy. Figures~\ref{fig:q2_mc}--\ref{fig:q2_q} show for each algorithm the first 1500 episodes (left, $y$-axis clipped at $-12$) and the mean over blocks of 1000 episodes for the whole run (right, $y$-axis clipped to $[-0.3,0.45]$).
+
+\textbf{Effect of $\epsilon$ (final performance).} For all three algorithms the final return decreases monotonically as $\epsilon$ grows (mean over the last 10000 episodes, Table~\ref{tab:q2_final}): MC $0.360\to0.291\to0.198\to0.074$, SARSA $0.360\to0.290\to0.198\to0.078$, Q-Learning $0.362\to0.287\to0.185\to0.056$ for $\epsilon=0.1,0.2,0.3,0.4$. The gaps between neighbouring $\epsilon$ ($\approx0.07$--$0.13$) are much larger than the spread of the 1000-episode block means ($0.008$--$0.023$), so this ordering is clear. This is expected because the return is measured on the $\epsilon$-greedy behaviour policy: with probability $\epsilon$ the agent takes a random action, which costs additional $-0.1$ steps and can lead it into the trap. At a fixed $\epsilon$ the three algorithms reach almost the same final return ($\epsilon=0.1$: $0.360/0.360/0.362$). For $\epsilon=0.3$ and $0.4$ Q-Learning is slightly lower ($0.185$ and $0.056$ versus about $0.198$ and $0.074$--$0.078$), but this difference is comparable to the block-to-block spread of Q-Learning ($\approx0.02$) and we have only one run per setting, so we do not claim that it is significant. We did not evaluate the greedy policies of these runs, so these curves only show the cost of exploration, not the quality of the learned policy.
+
+\textbf{Early learning.} The three methods differ mostly in the first few hundred episodes (Table~\ref{tab:q2_early}). MC control starts with a few catastrophic episodes: the minimum rolling return is $-142{,}219.6$ for $\epsilon=0.1$ (episode index 3), $-18{,}726.7$ for $\epsilon=0.2$, $-1974.2$ for $\epsilon=0.4$ and $-46.6$ for $\epsilon=0.3$, and the rolling return is below $-20$ only within the first 17 episodes. With $-0.1$ per step, such returns mean extremely long episodes. This is consistent with how our MC policy improvement works (the policy is updated only at the end of an episode, and for unvisited states all $Q$ values are equal so \texttt{argmax} always picks action 0, i.e.\ ``up''), but we have not inspected these episodes to confirm the mechanism. These few values dominate the $y$-axis of a full-range plot, which is why we show the clipped view. After these first episodes MC improves fastest: its mean return over episodes 100--999 is already $0.22/0.22/0.17/0.02$ for $\epsilon=0.1,\dots,0.4$, whereas SARSA is still negative ($-0.89/-1.02/-1.15/-1.32$) and Q-Learning is in between ($-0.83/-0.31/-0.21/-0.46$). The first episode whose 10-episode average reaches $0$ is also earlier for MC (episodes 18--58) than for Q-Learning (64--144) and SARSA (316--360); this threshold is noisy and is only meant as an indication. A plausible explanation is that MC updates every visited state--action pair with the full return after an episode, while SARSA performs a single small TD update per step and needs many visits before the terminal rewards propagate backward; Q-Learning performs 500 replay updates every 200 steps, which makes it faster than SARSA. We did not run an ablation to verify this. In Q-Learning the early phase is not monotone in $\epsilon$ ($\epsilon=0.1$ is slowest), but with a single run per setting we do not draw a conclusion from this.
+
+\textbf{Convergence.} From about 10000 episodes on all curves are flat: the 10000-episode block means of the return change by at most about $0.015$ between consecutive blocks (e.g.\ MC, $\epsilon=0.1$: $0.362, 0.362, 0.359, 0.361, \dots$), and the remaining fluctuations of the 10-episode average are due to the random start states and the random actions.
+
+\end{answer}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcccc}
+        \hline
+        & $\epsilon=0.1$ & $\epsilon=0.2$ & $\epsilon=0.3$ & $\epsilon=0.4$ \\
+        \hline
+        MC         & $0.360\pm0.009$ & $0.291\pm0.010$ & $0.198\pm0.009$ & $0.074\pm0.019$ \\
+        SARSA      & $0.360\pm0.008$ & $0.290\pm0.012$ & $0.198\pm0.010$ & $0.078\pm0.012$ \\
+        Q-Learning & $0.362\pm0.014$ & $0.287\pm0.019$ & $0.185\pm0.019$ & $0.056\pm0.023$ \\
+        \hline
+    \end{tabular}
+    \caption{Mean return over the last 10000 episodes ($\pm$ standard deviation of the ten 1000-episode block means). One run per setting.}
+    \label{tab:q2_final}
+\end{table}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llcccc}
+        \hline
+        & & $\epsilon=0.1$ & $\epsilon=0.2$ & $\epsilon=0.3$ & $\epsilon=0.4$ \\
+        \hline
+        MC         & episodes 100--999 & 0.223 & 0.223 & 0.168 & 0.021 \\
+        SARSA      & episodes 100--999 & $-0.892$ & $-1.018$ & $-1.148$ & $-1.325$ \\
+        Q-Learning & episodes 100--999 & $-0.830$ & $-0.312$ & $-0.209$ & $-0.463$ \\
+        \hline
+        MC         & min.\ rolling return & $-142{,}219.6$ & $-18{,}726.7$ & $-46.6$ & $-1974.2$ \\
+        SARSA      & min.\ rolling return & $-10.6$ & $-11.6$ & $-10.8$ & $-10.1$ \\
+        Q-Learning & min.\ rolling return & $-57.5$ & $-31.4$ & $-21.8$ & $-22.8$ \\
+        \hline
+    \end{tabular}
+    \caption{Early phase: mean of the rolling return over episodes 100--999, and the minimum of the rolling return over the whole run.}
+    \label{tab:q2_early}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/MC_return_zoom.png}
+    \caption{MC control: learning curves for $\epsilon=0.1,0.2,0.3,0.4$. Left: first 1500 episodes (rolling average of the last 10 episodes; values below $-12$ are clipped, the minimum is given in Table~\ref{tab:q2_early}). Right: mean over blocks of 1000 episodes ($y$-axis clipped to $[-0.3,0.45]$; the first block lies below the axis for $\epsilon=0.1,0.2,0.4$ with block means $-799.0,-76.0,-9.7$, and $-0.26$ for $\epsilon=0.3$).}
+    \label{fig:q2_mc}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/SARSA_return_zoom.png}
+    \caption{SARSA: learning curves for $\epsilon=0.1,0.2,0.3,0.4$ (same layout as Figure~\ref{fig:q2_mc}; the first 1000-episode block means are $-1.35,-1.46,-1.59,-1.76$ for $\epsilon=0.1,\dots,0.4$ and lie below the clipped axis).}
+    \label{fig:q2_sarsa}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/Q-Learning_return_zoom.png}
+    \caption{Q-Learning: learning curves for $\epsilon=0.1,0.2,0.3,0.4$ (same layout as Figure~\ref{fig:q2_mc}; 50000 episodes in total; the first 1000-episode block means are $-1.76,-1.05,-0.88,-0.98$ and lie below the clipped axis).}
+    \label{fig:q2_q}
+\end{figure}

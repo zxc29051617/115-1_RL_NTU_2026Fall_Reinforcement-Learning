@@ -1,0 +1,56 @@
+% Q1 -- the answer environment contains text only; floats are placed after it.
+\begin{answer}[Q1. Run Monte-Carlo prediction and TD(0) prediction for 50 seeds (pass different seeds via class constructor). Compare the resulting values with the GT values. Discuss the variance and bias.]
+
+\textbf{Setup.} We ran first-visit MC prediction and TD(0) prediction with the constructor seeds $0,1,\dots,49$ on the provided maze (uniform random policy, every episode starts in state 0, step reward $-0.1$, goal reward $+1$, trap reward $-1$, $\gamma=0.9$, 300 episodes per run, and $\alpha=0.01$ for TD(0)). For each state, let $V_{GT}$ be the provided ground truth, $\hat V_i$ the estimate of the $i$-th seed, $\hat V_{avg}=\frac1n\sum_{i=1}^n\hat V_i$ with $n=50$, and
+\begin{equation*}
+\text{Bias}=\hat V_{avg}-V_{GT},\qquad
+\text{Variance}=\frac1n\sum_{i=1}^{n}\bigl(\hat V_i-\hat V_{avg}\bigr)^2 .
+\end{equation*}
+In this environment the goal/trap reward is given when the agent \emph{leaves} the terminal state, so the value of a terminal state is simply its reward: $V_{GT}=+1$ for the goal (state 21) and $V_{GT}=-1$ for the trap (state 16).
+
+\textbf{Comparison with GT.} Figure~\ref{fig:q1_vs_gt} shows the mean and standard deviation of the 50 estimates of each method together with the GT, and Table~\ref{tab:q1_summary} summarizes the errors (per-state values are in Figures~\ref{fig:q1_bias} and~\ref{fig:q1_var}). The MC estimates lie almost exactly on the GT curve, whereas the TD(0) estimates are shifted away from it in most states (19 of the 22 states have a positive bias).
+
+\textbf{Bias.} First-visit MC averages complete-episode returns, which are unbiased samples of $v_\pi(s)$, so its bias is tiny: $|\text{Bias}|\le 0.015$ in every state and $0.0026$ on average. For TD(0), the update $V(S)\leftarrow V(S)+\alpha[R+\gamma V(S')-V(S)]$ bootstraps from the current estimate, $V$ is initialized to $0$, and only 300 episodes with a small step size $\alpha=0.01$ are used, so the estimates have not converged and the bias is large ($0.103$ on average, up to $0.41$). The bias is largest around the trap: states 14 and 16--19 have biases of $+0.17$, $+0.34$, $+0.41$, $+0.25$, $+0.14$. The trap itself (state 16) is estimated as $-0.66$ instead of $-1$. Since a terminal value is only updated once per episode and moves by a factor $(1-\alpha)$ each time, $V=\pm(1-(1-\alpha)^k)$ after $k$ updates; the observed mean values $-0.664$ (trap) and $0.853$ (goal) correspond to roughly $k\approx109$ and $k\approx191$ updates, which add up to about the 300 episodes, as expected. Because TD(0) bootstraps, this lag in the terminal values is passed to the neighbouring states. In states 0--6, where $V_{GT}\approx-1$, the bias is small but always positive ($+0.033$ to $+0.044$), again because the estimate starts from $0$ and has not fully moved to $-1$. We note that this bias is mainly a finite-training effect of this particular setting ($\alpha$ and number of episodes); we did not run other $\alpha$ or episode budgets to test how it changes.
+
+\textbf{Variance.} The average variance of MC ($8.0\times10^{-4}$) is about twice that of TD(0) ($3.8\times10^{-4}$). The MC variance is larger than the TD(0) variance in the 8 states 11--15 and 18--20, and the gap is largest in states 13, 15, 19, 20 (e.g.\ $5.6\times10^{-3}$ vs.\ $1.2\times10^{-3}$ in state 20). A MC return accumulates the randomness of every step of a long random trajectory, whereas a TD(0) target contains only one random transition plus a bootstrapped estimate. In the other 14 states (0--10, 16, 17, 21) TD(0) has the larger variance, but all of these values are below $9\times10^{-4}$. At the two terminal states the MC variance is exactly $0$, because the return of a terminal state is always its deterministic terminal reward.
+
+\textbf{Summary.} In our runs MC prediction is (almost) unbiased but has the larger variance in the states near the goal, while TD(0) has lower average variance at the price of a much larger bias, which is the usual bias--variance trade-off between MC and TD(0).
+
+\end{answer}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lcc}
+        \hline
+        & MC & TD(0) \\
+        \hline
+        Mean $|\text{Bias}|$ over the 22 states & 0.0026 & 0.103 \\
+        Max $|\text{Bias}|$ (state) & 0.015 (15) & 0.408 (17) \\
+        Mean Variance over the 22 states & 0.00080 & 0.00038 \\
+        Max Variance (state) & 0.0056 (20) & 0.0012 (15) \\
+        \hline
+    \end{tabular}
+    \caption{Bias and variance of the estimated state values over 50 seeds.}
+    \label{tab:q1_summary}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/prediction_vs_gt.png}
+    \caption{Estimated state values (mean $\pm$ std over 50 seeds) compared with the GT.}
+    \label{fig:q1_vs_gt}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/prediction_bias.png}
+    \caption{Bias of MC and TD(0) in every state (50 seeds).}
+    \label{fig:q1_bias}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.95\textwidth]{images/prediction_variance.png}
+    \caption{Variance of MC and TD(0) in every state (50 seeds, $1/n$ normalization).}
+    \label{fig:q1_var}
+\end{figure}

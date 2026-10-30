@@ -1,0 +1,502 @@
+%-------------------------------%
+% Template modify from Alexander Soen's Student Assignment Template
+%https://www.overleaf.com/latex/templates/student-assignment-template/sjkprrdkmphg
+%-------------------------------%
+%
+% ===== 使用說明（% 開頭的行是註解，不會出現在 PDF 裡）=====
+% 1. 在 Overleaf 開助教給的 template 專案，把這個檔案的內容整個貼到 main.tex，取代原本的內容。
+% 2. 把 images/ 資料夾裡的 9 張圖上傳到 Overleaf 專案的 images/ 資料夾。
+% 3. 每一題都有「重點」註解：那是讓你看懂用的事實和數字。
+%    請用你自己的話，寫在 "Your answer here." 的位置（寫好後把 "Your answer here." 刪掉）。
+%    助教規定報告要自己寫，AI 寫的會拿很低分，所以文字部分一定要你自己寫。
+% 4. 圖和表已經放好了。\caption{TODO} 是圖表的說明文字，也請你自己寫。
+%    用不到的圖或表，整段刪掉就好。
+% 5. 如果你要用中文寫，Overleaf 的 Menu -> Compiler 要改成 XeLaTeX，
+%    並在下面加一行 \usepackage{xeCJK}。用英文寫就不用改。
+%-------------------------------%
+
+\documentclass[a4paper]{article}
+\usepackage{student}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{adjustbox}
+\usepackage{array}
+
+% Metadata
+\date{\today}
+\setmodule{Assignment 3 Report}
+\setterm{115-1 (Fall 2026)}
+
+%-------------------------------%
+% Other details
+% TODO: Fill the information
+%-------------------------------%
+\title{Reinforcement Learning}
+\setmembername{HSIEN-TING, WANG} % In English
+\setmemberuid{r13945041}
+%-------------------------------%
+% Add / Delete commands and packages
+% TODO: Add / Delete here as you need
+%-------------------------------%
+\usepackage{amsmath,amssymb,bm}
+
+\newcommand{\KL}{\mathrm{KL}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\T}{\top}
+
+\newcommand{\expdist}[2]{%
+        \normalfont{\textsc{Exp}}(#1, #2)%
+    }
+\newcommand{\expparam}{\bm \lambda}
+\newcommand{\Expparam}{\bm \Lambda}
+\newcommand{\natparam}{\bm \eta}
+\newcommand{\Natparam}{\bm H}
+\newcommand{\sufstat}{\bm u}
+
+% Main document
+\begin{document}
+    % Add header
+    \header{}
+    \section{2048}
+
+    \begin{answer}[Q1. Given $\pi = argmaxQ$, implement Monte Carlo evaluation of $Q^\pi(s,a)$. State how you handle tile-spawn randomness, the number of rollouts, and confidence intervals. (3 pts.) ]
+        % ===== Q1 重點（給你看的，不會出現在 PDF）=====
+        % 程式：2048/mc_eval.py；每個盤面的結果：2048/report_figs/mc_q.csv
+        % - pi = argmax Q：AI 永遠選網路 Q 值最大的動作。
+        % - 要估的東西：Q^pi(s,a) = 從盤面 s 先做動作 a，之後一直照 pi 玩，拿到的折扣總報酬的期望值。
+        % - 哪些盤面：讓 pi 自己玩 3 局（種子 10000、10001、10002），每 25 步取一個盤面。
+        %   DQN 取到 74 個，Double DQN 取到 58 個。動作 a = pi(s)。
+        % - 怎麼處理「方塊隨機出現」：同一個盤面複製 100 份，每份用不同的亂數種子，
+        %   所以之後新方塊出現的位置、是 2 還是 4 都不一樣。然後對這 100 份的結果取平均。
+        % - 每一份怎麼玩：先做動作 a，之後照 pi 玩到遊戲結束（最多 20,000 步）。
+        %   報酬跟訓練時完全一樣：log2(合併分數)，非法移動 -10 並結束；折扣 gamma = 0.99。
+        % - rollout 數：每個盤面 100 次。
+        % - 信賴區間：95% CI = 平均 ± 1.96 × 標準差 / sqrt(100)。
+        %   平均的 CI 半寬：DQN 7.7、Double DQN 8.9（Q 值本身約 180-250）。
+        % 公式範例（要用就把前面的 % 拿掉）：
+        % \begin{equation}
+        %     \hat{Q}^{\pi}(s,a) = \frac{1}{N}\sum_{i=1}^{N} G_i, \qquad G_i = \sum_{t \ge 0} \gamma^{t} r^{(i)}_{t}, \qquad N = 100
+        % \end{equation}
+        % \begin{equation*}
+        %     \text{95\% CI} = \hat{Q}^{\pi}(s,a) \pm 1.96\,\frac{\hat{\sigma}}{\sqrt{N}}
+        % \end{equation*}
+        % ===== 從這裡開始，用你自己的話寫 =====
+        I estimate the action-value function $Q^\pi(s,a)$ under the greedy policy $\pi(s) = \arg\max_a Q(s,a)$ using Monte Carlo rollouts. During evaluation, I run 3 games for both DQN and DDQN, recording a state every 25 steps (yielding 74 states for DQN and 58 for DDQN). For each recorded state $s$, I select the greedy action $a = \pi(s)$ and perform $N=100$ independent rollouts. To properly handle tile-spawn randomness, each rollout starts from the exact same state-action pair $(s,a)$ but uses a different random seed. This ensures that newly spawned tiles (values 2 or 4) vary naturally in position. The agent then follows the greedy policy until the game terminates or reaches 20,000 steps.
+
+        For each rollout $i$, the discounted return is calculated as $G_i = \sum_{t=0}^{T_i-1} \gamma^t r_t^{(i)}$ with $\gamma = 0.99$, where the reward is based on the log-base-2 transformed merge score, with a $-10$ penalty for invalid moves, which also immediately ends the episode. The Monte Carlo estimate is simply the average return, $\hat{Q}^{\pi}(s,a) = \frac{1}{N}\sum_{i=1}^{N}G_i$. To quantify uncertainty, I compute an approximate 95\% confidence interval using the sample standard deviation $\hat{\sigma}$, given by $\hat{Q}^{\pi}(s,a) \pm 1.96\frac{\hat{\sigma}}{\sqrt{N}}$. In my experiments, the estimated action values range from approximately 24 to 255. These values drop significantly near the end of a game when losing is imminent, reaching minimums of 37 for DQN and 24 for DDQN. The average estimated values are 192 for DQN and 178 for DDQN. The average 95\% confidence interval half-widths are $\pm 7.7$ for DQN and $\pm 8.9$ for DDQN.
+    \end{answer}
+
+    \begin{answer}[Q2. For DQN and DDQN, plot predicted Q against MC-estimated $Q^\pi$ on states visited by $\pi$. Is there a discrepancy? Explain the difference between the two algorithms. Does a small discrepancy imply a good policy? (5 pts.)]
+        % ===== Q2 重點 =====
+        % 圖 q_vs_mc_scatter：每個點是一個盤面；橫軸 = MC 估計（橫線是 95% CI），縱軸 = 網路的 Q；虛線是 Q = MC。
+        % 圖 q_vs_mc_trajectory：同一局從頭到尾，網路的 Q（藍）和 MC 估計（橘）。
+        % 圖 fig_2048_qmean：訓練時 SB3 記錄的 train/q_mean（網路對自己選的動作預測的 Q 平均）。
+        % - 有落差：兩個都「高估」。平均 Q - MC：DQN +52.9，Double DQN +63.1（見下表）。
+        % - 落差集中在遊戲後段：每局前半段 DQN 只差 +4.8、Double DQN +27.5；
+        %   最後 20% 的步數 DQN 差 +154.7、Double DQN +138.6。
+        %   網路的 Q 幾乎一直停在 230-250，但快輸的時候實際值掉到 24-100，網路沒察覺遊戲快結束了。
+        % - 兩種演算法的差別（train_2048.py 的 DoubleDQN.next_q_values）：
+        %   目標值 y = r + gamma * Q_target(s', a*)。
+        %   DQN：a* 由 target 網路自己挑（取最大），同一個網路又挑又打分數，雜訊裡被高估的動作容易被挑中 -> 系統性偏高。
+        %   Double DQN：a* 由 online 網路挑，再由 target 網路打分數 -> 用來減少這種高估。
+        % - 我們的觀察：
+        %   訓練時 Double DQN 預測的 Q 一直比 DQN 低一點（約 50 萬步 145 vs 151、200 萬步 246 vs 261）。
+        %   但 Double DQN 的策略也比較差（最大方塊最好 512，DQN 1024），實際值（MC 平均 177.5 vs 192.3）也比較低，
+        %   所以「Q - MC」的落差並沒有變小。
+        % - 「落差小代表策略好嗎？」可以想想：一個很差、很快就輸的策略，它的 Q 有沒有可能也估得很準？
+        %   落差說的是「估得準不準」；策略好不好要看實際報酬（MC 值本身）和最大方塊。
+        % ===== 從這裡開始，用你自己的話寫 =====
+        Using the states collected in Q1 (74 for DQN and 58 for DDQN), I compare the network-predicted action value $Q(s,\pi(s))$ with the Monte Carlo estimate $\hat{Q}^{\pi}(s,\pi(s))$. I define the prediction discrepancy as $\Delta(s) = Q(s,\pi(s)) - \hat{Q}^{\pi}(s,\pi(s))$, where a positive value indicates overestimation. Both algorithms exhibit Q-value overestimation, with average discrepancies of $+52.9$ for DQN and $+63.1$ for DDQN. During the first half of the episodes, the average discrepancies are relatively small ($+4.8$ for DQN and $+27.5$ for DDQN). However, during the final 20\% of the episodes, these discrepancies increase significantly to $+154.7$ and $+138.6$, respectively. This occurs because the predicted Q-values remain around 230--250, while the actual MC estimates decrease to approximately 24--100 near the end of the game, suggesting that both networks fail to accurately estimate the sharply decreasing future returns in late-game states.
+
+        Regarding the difference between the two algorithms, DQN uses the target $y_{\mathrm{DQN}} = r + \gamma \max_{a'} Q_{\mathrm{target}}(s',a')$. By using the same target network to both select and evaluate the maximizing action, it often introduces overestimation bias, since $\mathbb{E}\left[\max_{a'} \hat{Q}(s',a')\right] \geq \max_{a'} \mathbb{E}\left[\hat{Q}(s',a')\right]$. DDQN mitigates this by separating action selection and evaluation: $y_{\mathrm{DDQN}} = r + \gamma Q_{\mathrm{target}}\left(s', \arg\max_{a'} Q_{\mathrm{online}}(s',a')\right)$, where the online network selects the best action and the target network evaluates it. At the end of training, DDQN indeed has a lower average predicted Q-value (246) compared to DQN (261). However, DDQN still shows a larger average discrepancy against the MC estimates in my evaluation, indicating that while DDQN reduces maximization bias theoretically, it does not guarantee perfectly accurate Q-values in every empirical run.
+
+        Finally, a small discrepancy does not necessarily imply a good policy. It merely indicates that the network's Q-value predictions are close to the actual expected returns under its current policy. A policy might have perfectly accurate Q-value estimates but still achieve low rewards if it consistently selects poor actions. For instance, in my experiments, DQN achieves a maximum tile of 1024 and an average MC value of 192, whereas DDQN only reaches 512 with an average MC value of 178, despite its theoretical improvements. Thus, Q-value accuracy and actual policy performance must be evaluated as two separate metrics.
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=\textwidth]{images/q_vs_mc_scatter.png}
+            \caption{Network-predicted $Q(s,\pi(s))$ versus the Monte Carlo estimate $\hat{Q}^{\pi}(s,\pi(s))$ on states visited by $\pi$ (horizontal bars: 95\% CI; dashed line: $Q=\hat{Q}^{\pi}$).}
+            \label{fig:q_vs_mc_scatter}
+        \end{figure}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=\textwidth]{images/q_vs_mc_trajectory.png}
+            \caption{Predicted Q and Monte Carlo estimate along one greedy game for DQN and DDQN (shaded: 95\% CI).}
+            \label{fig:q_vs_mc_trajectory}
+        \end{figure}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.9\textwidth]{images/fig_2048_qmean.png}
+            \caption{Mean predicted Q-value of the taken action during training (\texttt{train/q\_mean}, moving average of 50 updates).}
+            \label{fig:qmean}
+        \end{figure}
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{lrr}
+                \toprule
+                 & DQN & Double DQN \\
+                \midrule
+                States evaluated (3 greedy games, every 25 moves) & 74 & 58 \\
+                Mean network $Q(s,\pi(s))$ & 245.2 & 240.6 \\
+                Mean MC estimate $\hat{Q}^{\pi}(s,\pi(s))$ & 192.3 & 177.5 \\
+                Mean $Q - \hat{Q}^{\pi}$, all states & $+52.9$ & $+63.1$ \\
+                Mean $Q - \hat{Q}^{\pi}$, first half of each game & $+4.8$ & $+27.5$ \\
+                Mean $Q - \hat{Q}^{\pi}$, last 20\% of each game & $+154.7$ & $+138.6$ \\
+                Mean 95\% CI half-width & 7.7 & 8.9 \\
+                \texttt{train/q\_mean} at 2M steps & 261 & 246 \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Predicted Q versus Monte Carlo estimates on states visited by the greedy policy.}
+            \label{tab:mc}
+        \end{table}
+    \end{answer}
+
+    \begin{answer}[Q3. Describe how you trained your best model (architecture, reward, tricks). (4 pts.)]
+        % ===== Q3 重點 =====
+        % 程式：2048/train_2048.py（Custom2048CNN、DoubleDQN、my_config）、2048/envs/train_2048_env.py（獎勵）
+        % - 演算法：SB3 的 DQN（用作業給的 DoubleDQN 類別，double_q=False）。Double DQN 版設定完全一樣，但成績比較差，所以交 DQN。
+        % - 網路（Custom2048CNN）：2048 能不能合併只看左右或上下相鄰的兩格，
+        %   所以第一層用 1x2（左右）和 2x1（上下）兩種卷積，各 128 個通道；
+        %   第二層再對這兩個結果各做一次 1x2 和 2x1；6 組輸出攤平接起來 -> 256 -> 256 -> 4 個動作的 Q。
+        %   參數 2,107,652（上限 500 萬，不含 target 網路）。
+        % - 獎勵：原本合併得幾分就給幾分，數字差太多（合併兩個 256 給 512）；改成 log2(合併分數)，合併兩個 256 只給 9。
+        %   非法移動（按了沒反應）-10 並結束這局，跟評分時一樣（評分時非法移動會直接結束）。
+        % - 技巧：
+        %   8 個遊戲平行跑；每個環境步做一次梯度更新（train_freq=1），比預設多；
+        %   replay buffer 改成 10 萬（預設 100 萬太佔記憶體）；
+        %   因為每一輪都重新呼叫 learn()，SB3 會把探索率重設，所以加了 schedule_timesteps 讓探索率跨整個訓練慢慢降。
+        % - 選模型：每 5 萬步玩 20 局，平均分數或平均最大方塊創新高就存檔；最後是第 32 輪（160 萬步）：20 局平均最大方塊 550、最好 1024。
+        % - 沒成功的：第一版用一般的全連接網路（256x256），練到 45 萬步最好只到 64，就改用上面的 CNN。
+        % - 結果（評分程式）：公開種子 0-99：15/15；種子 5000-5099：15/15（下表）。
+        % 圖 fig_2048_training：每一輪的平均最大方塊，DQN vs Double DQN。
+        % ===== 從這裡開始，用你自己的話寫 =====
+        My best model is DQN, implemented using the provided DoubleDQN class with \texttt{double\_q=False}. Although I also trained a DDQN model with identical settings, DQN achieved superior performance. For the architecture, I use a one-hot encoded $16 \times 4 \times 4$ input, where each channel represents a specific tile value. Because merging in 2048 depends strictly on adjacent tiles, I designed a CNN using $1 \times 2$ and $2 \times 1$ convolutions with 128 channels across two convolutional stages to capture horizontal and vertical relationships. The extracted features are then flattened and passed through two fully connected layers of 256 units each, outputting the Q-values for the four possible actions. This CNN architecture contains 2,107,652 parameters (well below the 5-million limit) and was chosen because my initial attempt with a standard MLP only reached a maximum tile of 64 even after 450,000 training steps.
+
+        To stabilize learning, I apply a logarithmic transformation to the merge score, which reduces the reward scale difference between large and small tiles. Specifically, the reward at step $t$ is defined as:
+        \begin{equation}
+        r_t =
+        \begin{cases}
+        -10, & \text{if the action is invalid},\\
+        \log_2(m_t), & \text{if } m_t > 0,\\
+        0, & \text{otherwise},
+        \end{cases}
+        \end{equation}
+        where $m_t$ is the merge score obtained at step $t$. For example, merging two 256 tiles produces a score of 512, which yields a reward of $\log_2(512)=9$. Invalid moves incur a $-10$ penalty and immediately terminate the episode, ensuring consistency with the evaluation rules.
+
+        I trained the model for 2 million environment steps using 8 parallel environments. The network is updated every training step, and I reduced the replay buffer size to 100,000 transitions (from the default 1 million) to manage memory usage. I employ an epsilon-greedy exploration strategy where epsilon decays linearly from 1.0 to 0.02 during the first 20\% of training, given by $\epsilon(t) = \max\left(0.02,\, 1.0-0.98\frac{t}{400000}\right)$, where $t$ is the cumulative number of training steps. I also added \texttt{schedule\_timesteps} to prevent the exploration schedule from resetting when calling \texttt{learn()} multiple times. After each training round, I evaluated the model over 20 games and saved the best checkpoint, ultimately selecting the model from round 32. The complete training configuration is summarized in Table~\ref{tab:dqn}.
+
+        Ultimately, my best DQN model scored 15/15 on the public seeds. Across 100 evaluation games, it reached a maximum tile of 1024 in 10 games and 512 in 66 games. I also validated it on another 100 seeds (5000--5099), again obtaining 15/15. In contrast, my best DDQN model only ever reached a maximum tile of 512, which finalized my decision to use DQN. The full evaluation results are shown in Table~\ref{tab:2048res}, and the training progress is illustrated in Figure~\ref{fig:2048training}.
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.58\textwidth}}
+                \toprule
+                Algorithm & DQN (SB3), \texttt{DoubleDQN} class with \texttt{double\_q=False} \\
+                Features extractor & 1$\times$2 and 2$\times$1 convolutions (128 channels), twice; flatten $\rightarrow$ 256 \\
+                Q-network head & one hidden layer of 256, 4 outputs \\
+                Parameters & 2,107,652 \\
+                Reward & $\log_2$(merge score); $-10$ and episode end on an illegal move \\
+                Parallel environments & 8 \\
+                Training steps & 2,000,000 (40 epochs $\times$ 50,000) \\
+                Learning rate / batch size & $10^{-4}$ / 128 \\
+                Replay buffer / learning starts & 100,000 / 10,000 \\
+                Target network update & every 5,000 steps \\
+                Exploration $\epsilon$ & $1 \rightarrow 0.02$ over the first 20\% of training \\
+                Gradient steps & 1 per environment step \\
+                Discount $\gamma$ & 0.99 \\
+                Selected checkpoint & epoch 32 (1.6M steps) \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Training configuration of the submitted 2048 model.}
+            \label{tab:dqn}
+        \end{table}
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{lrrrrc}
+                \toprule
+                Seeds & 1024 & 512 & 256 & 128 & Score \\
+                \midrule
+                0--99 (public) & 10 & 66 & 23 & 1 & 15/15 \\
+                5000--5099 & 13 & 56 & 27 & 4 & 15/15 \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Highest tile reached in 100 evaluation games with the unmodified \texttt{eval\_2048.py} (number of games per highest tile).}
+            \label{tab:2048res}
+        \end{table}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.9\textwidth]{images/fig_2048_training.png}
+            \caption{Average highest tile over 20 evaluation games after each training epoch, DQN versus DDQN.}
+            \label{fig:2048training}
+        \end{figure}
+    \end{answer}
+
+    \section{Astro Party}
+    \begin{answer}[Q4. Thoroughly describe your pipeline for best performance (Be creative! Any technique is worth sharing!) (9 pts.)]
+        % ===== Q4 重點 =====
+        % 程式：astro_party/train_astro_party.py（Ace、AceFeatures、init_ace_head、my_config）、
+        %       astro_party/envs/train_astro_party_env.py（獎勵，shaping 開關）
+        % 所有實驗數字：~/rl_assignment_3-1/ace/NOTES.md
+        %
+        % 1. 從零開始的 PPO（5 個版本，換過獎勵和課程）：幾乎 0%。
+        %    要同時轉對方向、算好提前量、按下開槍才打得到人，亂試幾乎碰不到，學不起來。
+        % 2. 模仿 + PPO + 自我對戰：
+        %    - 先讓網路模仿 sniper_bot（行為複製 BC，加 DAgger 4 輪：AI 自己開，老師標註「這時候我會怎麼做」）。
+        %      小技巧：標註時假設槍永遠有子彈，「開槍」標籤從 1% 變 14%，網路才學得到開槍。
+        %    - 網路前面加 9 個算好的瞄準數字（AimFeatures：瞄準誤差、提前量、距離、星球有沒有擋住）。
+        %    - 再用 PPO 加獎勵設計（擊殺 ±50、擊落 ±15、瞄準、射擊品質、站在子彈路線上扣分）微調，最後跟自己的舊版本對打。
+        %    - 結果：rusher 74%、sniper 62%（下表）。專攻 rusher（換老師、改獎勵、加特徵）還是卡在 70-78%。
+        %    - 瓶頸：bot 閃子彈時會往前模擬 18 步，網路模仿不來。
+        % 3. 手寫戰術模組（Ace，一個觀察 -> 動作的函式）：
+        %    - 預判瞄準：預測對手接下來 1.8 秒怎麼飛（照 rusher 或 sniper 的飛法，或等速直線），對準子彈會碰到它的點。
+        %    - 散射：一組 3 發，中間、偏左 24 px、偏右 24 px，對手很難全部閃掉。
+        %    - 保持距離 480-650 px。
+        %    - 閃子彈：把 21 種「轉向 × 推進」往前模擬到每顆子彈飛完，選不會被打中、又最接近原計畫的動作。
+        %    - 對方駕駛員彈出來：撞過去或開槍，躲在星球後面就貼著星球繞。自己彈出來：躲到星球背面。
+        %    - 第一版：rusher 97.6%、sniper 93.6%（各 1000 局）。
+        % 4. 包成 SB3 模型（README 允許自訂 features extractor；助教在 Slack 說非 RL 的操作可以，只要評分程式讀得進去）：
+        %    - AceFeatures（features extractor）：輸入 84 維觀察，輸出 [觀察 84 維, 戰術模組的動作 3 維] = 87 維。
+        %      戰術模組是一般 Python，所以把「觀察 -> 動作」存起來（快取），PPO 更新時重看同一批資料就不用重算。
+        %    - policy 沒有隱藏層（pi=[]）；最後一層線性 87 -> 3，一開始設成只複製最後 3 維（init_ace_head），
+        %      所以訓練前就跟戰術模組一模一樣。value 網路 256x256。總參數 88,844（上限 200 萬）。
+        % 5. 找弱點、修正（給循環賽）：
+        %    - 拿我們以前的 RL 模型當「同學」的替身，第一版只贏 70-77%。
+        %    - 查原因：被打中時兩船只距離 120-370 px；一半以上發生在繞星球時，跟對方近距離碰頭，對方連開 3 槍。
+        %    - 修正：對手比 480 px（保持距離的下限）近的時候不繞星球，原地保持距離。
+        %    - 試了不同距離（下表），480 最好：rusher 98%、sniper 95%、兩個舊模型 95%、95%（各 500 局）。
+        %    - 另外試過「閃避時保持瞄準」、「閃避後重新判斷開槍」，都沒有幫助。
+        % 6. PPO 微調（設定見下表）：12 輪，每輪 20 萬步。對手 rusher 40%、sniper 40%、我們自己的模型 20%。
+        %    獎勵只看比賽事件（關掉以前的引導分數，因為像「亂開槍扣分」會懲罰散射故意打偏的那兩發）。
+        %    第 1 輪只訓練 value（policy 凍結），避免一開始亂估的 value 把 policy 帶壞。
+        %    結果：沒有明顯變好或變差，大多在誤差內上下跳（圖 fig_astro_finetune），第 9 輪打 sniper 掉到 86.5%。
+        % 7. 選模型：訓練程式用種子 5000-5099 評估，存的最佳是第 6 輪；再用沒用過的種子 2000-2199 測每一輪，第 6 輪也最平均 -> 交第 6 輪。
+        % 8. 最後結果：沒改過的評分程式，4 組種子都是 10/10（下表），200 局約 75 秒（上限 10 分鐘）。
+        %    打以前的 6 個 RL 模型：90-100%（圖 fig_astro_roundrobin）。
+        % ===== 從這裡開始，用你自己的話寫 =====
+        I initially attempted to train a PPO agent from scratch, experimenting with five different configurations that incorporated various reward functions and curriculum learning strategies. However, almost all configurations resulted in a win rate close to 0\% due to the severe sparse reward problem. To successfully hit an opponent, the agent must simultaneously turn toward the target, predict its future position, and fire at the precise moment---a complex behavioral sequence that random exploration rarely discovers. This initial failure motivated me to incorporate expert demonstrations and domain-specific knowledge rather than relying solely on pure reinforcement learning.
+
+        To address the exploration bottleneck, I first applied behavioral cloning (BC) to imitate the provided \texttt{sniper\_bot}, followed by four rounds of Dataset Aggregation (DAgger) where the agent collected states under its own policy while the expert generated corresponding action labels. To fix an issue where only about 1\% of original training labels involved firing, I modified the expert labeling process by assuming ammunition was always available during labeling, which successfully increased the firing label frequency to 14\% and taught the network when to shoot. Additionally, I engineered nine handcrafted aiming features (\texttt{AimFeatures})---including required turning angle, target lead prediction, distance to the opponent, and planetary obstruction---to explicitly provide critical geometric information. Following imitation learning, I fine-tuned the policy using PPO with reward shaping, followed by self-play against earlier versions of the agent.
+
+        Despite these improvements, the resulting win rates were only 74\% against \texttt{rusher\_bot} and 62\% against \texttt{sniper\_bot}, remaining capped at around 70--78\% even after specializing training against \texttt{rusher\_bot}. Further analysis revealed a fundamental limitation: the expert bot executes an 18-step forward simulation to anticipate and dodge incoming bullets, a multi-step algorithmic planning behavior that my neural network could not reliably reproduce through imitation. Consequently, I decided to explicitly implement the core tactical calculations rather than expecting the neural network to learn all of them implicitly.
+
+        Since imitation learning struggled to reproduce the expert's multi-step planning, I developed a handcrafted tactical controller called \texttt{Ace} that combines several deterministic strategies. Instead of aiming directly at the opponent's current position, \texttt{Ace} predicts movement over the next 1.8 seconds (simulating the path the opponent would take if it flew like one of the TA bots) and aims at the expected interception point. In the simplest constant-velocity case, the interception time $t^*$ satisfies:
+        \begin{equation}
+            \|d + ut^*\| = v_b t^*,
+        \end{equation}
+        where $d$ is the relative position, $u$ is the relative velocity, and $v_b$ is the bullet speed. To increase hit probability against dodging opponents, \texttt{Ace} employs spread shooting by firing three shots (one center and two with $\pm 24$-pixel offsets), while maintaining an optimal engagement distance of 480--650 pixels. For bullet dodging, \texttt{Ace} evaluates 21 candidate combinations of turning and thrust whenever bullets are approaching, simulating future trajectories until relevant bullets expire, estimating collision risks, and selecting a safe action closest to the original tactical plan. Additionally, \texttt{Ace} handles special situations: aggressively pursuing ejected enemy pilots via shooting or collision, while escaping behind the planet for cover when my own pilot is ejected. Evaluated over 1,000 games per opponent, this tactical controller achieved a 97.6\% win rate against \texttt{rusher\_bot} and 93.6\% against \texttt{sniper\_bot}, demonstrating that explicit geometric prediction and forward simulation far outperformed my earlier purely learning-based approaches.
+
+        To integrate this handcrafted planning with reinforcement learning, I implemented a custom Stable-Baselines3 feature extractor called \texttt{AceFeatures}. While the original observation contains 84 features, my extractor computes the three-dimensional tactical action proposed by \texttt{Ace} and concatenates it with the original observation:
+        \begin{equation}
+            \phi(o) = \left[o, \operatorname{Ace}(o)\right] \in \mathbb{R}^{87}.
+        \end{equation}
+        Tactical actions are cached so that repeated PPO updates on identical observations do not recompute the expensive simulations. The actor network contains no hidden layers, directly mapping the 87-dimensional features to three action outputs via:
+        \begin{equation}
+            \mu(o) = W\phi(o) + b.
+        \end{equation}
+        By initializing the parameters as:
+        \begin{equation}
+            W_0 = \begin{bmatrix} 0_{3\times84} & I_3 \end{bmatrix}, \qquad b_0 = 0,
+        \end{equation}
+        the initial policy mean exactly reproduces \texttt{Ace}'s tactical action, allowing PPO to start from a strong baseline rather than learning from scratch. The critic utilizes two hidden layers of 256 units, bringing the total model size to 88,844 parameters. This design combines the reliability of explicit tactical planning with the flexibility of reinforcement learning. I adopted this approach because the assignment README permits custom feature extractors, and the teaching assistant confirmed on Slack that non-RL techniques were allowed as long as the resulting model could be loaded by the evaluation program.
+
+        To prepare for the class round-robin tournament, I tested \texttt{Ace} against six previously trained RL agents as substitutes for potential opponents. Although \texttt{Ace} performed well against the provided bots, its initial win rates against the two strongest of these agents were only 70\% and 77\%. Analyzing the losing games revealed a major weakness: when my ship was hit, the distance between the two ships was often only 120--370 pixels, much closer than my desired minimum distance of 480 pixels. More than half of these close-range hits occurred while orbiting the planet, where my ship would unexpectedly encounter an opponent at close range, allowing the opponent to fire three consecutive shots while \texttt{Ace} focused solely on dodging and lost counterattack opportunities. To address this issue, I introduced a distance-based restriction on planetary orbiting: when the opponent is within a certain distance, \texttt{Ace} stops attempting to orbit the planet and instead prioritizes maintaining a safe distance while allowing the opponent to approach.
+
+        I conducted an ablation study using distance thresholds of 400, 480, 560, and 650 pixels, alongside a strategy that completely disabled orbiting, evaluating each configuration over 200 games per opponent. The 480-pixel threshold achieved the best overall results: 98\% against \texttt{rusher\_bot}, 98\% against \texttt{sniper\_bot}, and 93\% and 96\% against two previous RL agents. I further validated this configuration across 500 games per opponent, obtaining win rates of 98\%, 95\%, 95\%, and 95\%, respectively. I also tested two additional modifications---maintaining aim while dodging and re-evaluating whether to fire after dodging---but neither produced a meaningful improvement and were thus excluded. After applying the distance-based correction, \texttt{Ace} achieved 90--100\% win rates against all six previous RL agents, compared with a minimum of approximately 70\% before the correction. The threshold comparison is reported in Table~\ref{tab:flank}, and the round-robin evaluation is shown in Figure~\ref{fig:roundrobin}.
+
+        After improving the handcrafted controller, I fine-tuned the integrated \texttt{Ace}-PPO model for 12 rounds (200,000 training steps per round) using a mixture of opponents: 40\% \texttt{rusher\_bot}, 40\% \texttt{sniper\_bot}, and 20\% my own previous models to promote generalization. I also redesigned the reward function to focus strictly on concrete game events---such as kills ($\pm 50$) and ship takedowns ($\pm 15$)---and disabled original reward-shaping terms that conflicted with my tactical strategies (for instance, penalizing missed shots would penalize the intentional spread-shooting strategy). During the first training round, I froze the policy network and trained only the value network, allowing the critic to learn accurate value estimates before policy updates could potentially degrade the strong initial behavior provided by \texttt{Ace}. To avoid disrupting precise aiming and movement, I used a small exploration standard deviation of approximately 0.14 and a low learning rate of $5 \times 10^{-5}$. However, PPO fine-tuning did not produce a clear performance improvement, with win rates fluctuating within normal evaluation variability and dropping to 86.5\% against \texttt{sniper\_bot} in round 9. These results suggest that most of the agent's performance stems from the handcrafted tactical controller rather than additional PPO optimization, as summarized in Table~\ref{tab:ppo_ace} and Figure~\ref{fig:finetune}.
+
+        I selected the final checkpoint based on evaluation performance rather than simply using the last training iteration. During training, I evaluated checkpoints using seeds 5000--5099, where round 6 achieved the best overall performance. To verify this selection, I re-evaluated all checkpoints using an independent set of previously unused seeds (2000--2199); round 6 again demonstrated the best overall balance, so I selected it for my final submission. Comparing the major development stages using another fresh set of seeds (40000--40199, 200 games per opponent) yielded the following win rates against \texttt{rusher\_bot} and \texttt{sniper\_bot}, respectively: PPO from scratch (0\% / 0\%), imitation learning with PPO (74\% / 62\%), initial \texttt{Ace} controller (99\% / 94.5\%), \texttt{Ace} with distance-based correction (99.5\% / 96\%), and the final \texttt{Ace}-PPO model (98.5\% / 95\%). The complete comparison is presented in Table~\ref{tab:approaches}.
+
+        Although the final PPO model did not outperform the corrected handcrafted controller in these head-to-head evaluations, it maintained strong performance across different opponents. For the final evaluation using the original, unmodified grading program across four different seed groups, all four evaluations received full scores (10/10). On the public evaluation seeds, the final model achieved win rates of 99\% against \texttt{rusher\_bot} and 96\% against \texttt{sniper\_bot}. Furthermore, the model demonstrated efficient inference, requiring approximately 75 seconds for 200 games, well within the 10-minute time limit. The final evaluation results are reported in Table~\ref{tab:final}.
+
+        In conclusion, my development process demonstrates that combining domain knowledge, geometric prediction, forward simulation, and reinforcement learning can be significantly more effective than training a policy entirely from scratch. The most substantial performance gains stemmed from identifying specific failure modes and engineering targeted tactical solutions, whereas PPO fine-tuning provided limited additional benefit, underscoring the importance of strong initial policies and systematic evaluation. Overall, my final approach achieved reliable performance while fully satisfying the assignment's model compatibility and runtime requirements.
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{lrr}
+                \toprule
+                Approach & vs rusher\_bot & vs sniper\_bot \\
+                \midrule
+                PPO from scratch (last of 5 versions) & 0.0\% & 0.0\% \\
+                Imitation of sniper\_bot + PPO + self-play & 74.0\% & 62.0\% \\
+                Tactical controller, first version & 99.0\% & 94.5\% \\
+                Controller + planet fix & 99.5\% & 96.0\% \\
+                Final: controller + planet fix + PPO fine-tuning & 98.5\% & 95.0\% \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Win rate of each development stage against the TA bots (200 games per bot, seeds 40000--40199).}  % 200 games per bot, seeds 40000-40199, same for every row
+            \label{tab:approaches}
+        \end{table}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.9\textwidth]{images/fig_astro_approaches.png}
+            \caption{Win rate of each development stage against the TA bots; dashed lines mark the passing thresholds.}
+            \label{fig:approaches}
+        \end{figure}
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{lrrrr}
+                \toprule
+                % old model A = 舊的繳交模型（模仿 + PPO + 自我對戰）；old model B = 模仿 + PPO (v4)。請在 caption 說明。
+                Flank only when farther than & rusher\_bot & sniper\_bot & old model A & old model B \\
+                \midrule
+                0 px (first version) & 98\% & 94\% & 70\% & 79\% \\
+                400 px & 100\% & 96\% & 87\% & 92\% \\
+                480 px (chosen) & 98\% & 98\% & 93\% & 96\% \\
+                560 px & 98\% & 95\% & 93\% & 96\% \\
+                650 px & 98\% & 94\% & 96\% & 98\% \\
+                Never flank & 95\% & 94\% & 96\% & 98\% \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Effect of the minimum distance for orbiting the planet (200 games per opponent, seeds 10000--10199). Old model A: imitation + PPO + self-play; old model B: imitation + PPO (v4).}  % 200 games per opponent, seeds 10000-10199
+            \label{tab:flank}
+        \end{table}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.9\textwidth]{images/fig_astro_roundrobin.png}
+            \caption{Win rate against six earlier RL agents (60 games each, 30 per side), first controller versus final model.}
+            \label{fig:roundrobin}
+        \end{figure}
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{>{\raggedright\arraybackslash}p{0.34\textwidth}>{\raggedright\arraybackslash}p{0.58\textwidth}}
+                \toprule
+                Policy & \texttt{MlpPolicy}, features extractor \texttt{AceFeatures} (84 + 3 features) \\
+                Policy head & no hidden layer; linear $87 \rightarrow 3$, initialised to copy the controller \\
+                Value network & 256 $\times$ 256 \\
+                Parameters & 88,844 \\
+                Opponents & rusher\_bot 40\%, sniper\_bot 40\%, our own models 20\% \\
+                Reward & game events only: kill $\pm 50$, eject $+15/-15$, respawn $+5$, asteroid hit $+1$, pickup $+3$, $-0.005$ per step \\
+                Epochs & 12 $\times$ 200,000 steps; epoch 1 trains the value network only \\
+                Environments / $n_{\text{steps}}$ / batch / PPO epochs & 10 / 1024 / 1024 / 5 \\
+                Learning rate / clip / target KL & $5 \times 10^{-5}$ / 0.1 / 0.02 \\
+                Initial log std / $\gamma$ & $-2$ / 0.995 \\
+                Selected checkpoint & epoch 6 \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{PPO fine-tuning configuration of the final Astro Party model.}
+            \label{tab:ppo_ace}
+        \end{table}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=0.9\textwidth]{images/fig_astro_finetune.png}
+            \caption{Win rate of every PPO fine-tuning checkpoint on held-out seeds 2000--2199 (200 games per bot); epoch 1 trains only the value network.}
+            \label{fig:finetune}
+        \end{figure}
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{lrrc}
+                \toprule
+                Seeds & vs rusher\_bot & vs sniper\_bot & Score \\
+                \midrule
+                0--99 (public) & 99\% & 96\% & 10/10 \\
+                1000--1099 & 98\% & 98\% & 10/10 \\
+                6000--6099 & 98\% & 93\% & 10/10 \\
+                9000--9099 & 99\% & 90\% & 10/10 \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{Final model evaluated with the unmodified \texttt{eval\_astro\_party.py} on four seed sets (100 games per bot).}  % the unmodified eval_astro_party.py, run from a fresh copy of the repo
+            \label{tab:final}
+        \end{table}
+    \end{answer}
+
+    \begin{answer}[Q5. Try at least 2 RL algorithms from SB3, explain why one works better than the other. State at least one hypothesis and do clean experiments to justify/falsify them. (9 pts.)]
+        % ===== Q5 重點 =====
+        % 程式：astro_party/compare_algos.py（訓練）、astro_party/plot_compare.py（畫圖）；數據：astro_party/logs/compare_*_seed*.csv
+        % - 比較 PPO（on-policy：每批資料用幾次就丟掉）和 SAC（off-policy：資料存在 replay buffer 裡反覆用）。
+        % - 假設：SAC 會反覆利用舊資料，所以「同樣多的環境步數」下，應該比 PPO 學得快。
+        % - 乾淨的實驗：除了演算法，其他全部一樣（下表）；各跑 3 個 seed（0、1、2）；每 20 萬步用同一組種子測 20 局。
+        % - 結果（下表、圖 compare_steps 和 compare_time）：
+        %   打不會開槍的靶子：兩個最後都 100%（SAC 的 seed 1 一開始比較慢）。
+        %   打 rusher：整段訓練平均 PPO 25.8%、SAC 13.0%；200 萬步時 PPO 25%、SAC 20%。
+        %   時間：PPO 每個 seed 約 27 分鐘；SAC 要 133-157 分鐘（約 5 倍）。
+        % - 結論：假設不成立。按步數看，SAC 沒有比較快；按時間看，SAC 慢很多。
+        % - 解釋「為什麼」要你自己想。可以用的事實：
+        %   梯度更新次數：PPO 約 2 萬次（每 5,120 步做 50 次），SAC 約 39.8 萬次（每個環境步 1 次）；
+        %   SAC 跑在 GPU、PPO 跑在 CPU；
+        %   每 20 萬步只測 20 局，一條線本身會上下跳約 ±10%，所以看 3 個 seed 的平均。
+        % ===== 從這裡開始，用你自己的話寫 =====
+        To evaluate different reinforcement learning algorithms from Stable-Baselines3, I compared Proximal Policy Optimization (PPO), an on-policy method, with Soft Actor-Critic (SAC), an off-policy algorithm. PPO collects trajectories under its current policy, optimizes via a clipped objective---$L^{\mathrm{CLIP}}(\theta) = \mathbb{E}_t \left[ \min\left( \rho_t(\theta)\hat{A}_t,\, \operatorname{clip}(\rho_t(\theta),1-\epsilon,1+\epsilon)\hat{A}_t \right) \right]$ where $\rho_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_{\theta_{\mathrm{old}}}(a_t|s_t)}$---and discards the data after each update cycle (10 optimization epochs in my setup). In contrast, SAC stores transitions in a 1-million-entry replay buffer, sampling past experiences off-policy while using entropy regularization to encourage exploration, maximizing $J(\pi) = \mathbb{E} \left[ \sum_t \left( r(s_t,a_t) + \alpha\mathcal{H}(\pi(\cdot|s_t)) \right) \right]$. I hypothesized that SAC would demonstrate higher sample efficiency than PPO within the same number of environment interactions because its replay buffer allows repeated experience reuse, expecting it to achieve higher win rates with fewer environment steps.
+
+        To test this hypothesis fairly, I designed a controlled experiment keeping all environment and architecture parameters identical: the same Astro Party environment, observation/action spaces, rewards, network architecture ($256 \times 256$ hidden layers with the \texttt{AimFeatures} extractor), discount factor ($\gamma = 0.995$), learning rate ($3 \times 10^{-4}$), and opponent distribution (50\% non-shooting rusher and 50\% standard rusher) over 2 million environment steps. Both algorithms were evaluated every 200,000 steps over 20 games across three independent training runs (seeds 0, 1, and 2), measuring both sample efficiency and wall-clock training time. The experimental settings and results are summarized in Table~\ref{tab:q5}.
+
+        Contrary to my hypothesis, the experimental results showed that PPO outperformed SAC. While both algorithms eventually achieved a 100\% win rate against the non-shooting opponent (though SAC exhibited slower initial learning in seed 1), the performance gap became pronounced against the standard shooting rusher. PPO achieved a higher average win rate of 25.8\% across all evaluation checkpoints compared to SAC's 13.0\%, reaching 25\% versus 20\% at 2 million steps (Figure~\ref{fig:compare_steps}). Furthermore, SAC failed to demonstrate superior sample efficiency and proved computationally far more expensive, requiring 133--157 minutes per run compared to PPO's 27 minutes---a roughly five-fold increase in wall-clock training time (Figure~\ref{fig:compare_time}).
+
+        I attribute SAC's underperformance to two primary factors. First, SAC performed approximately 398,000 gradient updates compared to PPO's 20,000 (roughly 20 times more), introducing massive computational overhead that accounts for the dramatic difference in training runtime. Second, Astro Party demands precise aiming and timing. SAC's explicit entropy regularization introduces action randomness that likely hindered precise continuous control, whereas PPO's clipped objective limited large, destabilizing policy updates. Ultimately, my hypothesis was falsified: off-policy experience replay did not translate into better sample or learning efficiency in this domain, making PPO the far superior choice for balancing policy performance and computational cost.
+
+        \begin{table}[H]
+            \centering
+            \begin{adjustbox}{max width=\textwidth}
+            \begin{tabular}{>{\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}>{\raggedright\arraybackslash}p{0.26\textwidth}}
+                \toprule
+                 & PPO & SAC \\
+                \midrule
+                \multicolumn{3}{l}{\emph{Shared}} \\
+                Environment, reward & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{same training env and shaped reward} \\
+                Opponents & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{50\% rusher that never fires, 50\% rusher\_bot} \\
+                Network & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{AimFeatures + 256 $\times$ 256 (policy and value / Q)} \\
+                $\gamma$ / learning rate & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{0.995 / $3 \times 10^{-4}$} \\
+                Training steps / seeds & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{2,000,000 / 3 (0, 1, 2)} \\
+                Evaluation & \multicolumn{2}{>{\raggedright\arraybackslash}p{0.54\textwidth}}{every 200,000 steps, 20 games per opponent, fixed seeds} \\
+                \midrule
+                \multicolumn{3}{l}{\emph{Algorithm-specific}} \\
+                Data reuse & 10 epochs per rollout & replay buffer of 1,000,000 \\
+                Rollout / batch & 1024 steps $\times$ 5 envs / 1024 & 1 update per env step / 256 \\
+                Other & entropy coef. 0.001 & learning starts 10,000 \\
+                Device & CPU & GPU \\
+                \midrule
+                \multicolumn{3}{l}{\emph{Results (mean of 3 seeds)}} \\
+                Win rate vs rusher\_bot, average over training & 25.8\% & 13.0\% \\
+                Win rate vs rusher\_bot at 2M steps & 25.0\% & 20.0\% \\
+                Win rate vs never-firing rusher at 2M steps & 100\% & 100\% \\
+                Gradient updates & $\approx$ 20,000 & $\approx$ 398,000 \\
+                Wall-clock time & 27 min & 133--157 min \\
+                \bottomrule
+            \end{tabular}
+            \end{adjustbox}
+            \caption{PPO versus SAC: shared and algorithm-specific settings, and results (mean of 3 seeds).}
+            \label{tab:q5}
+        \end{table}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=\textwidth]{images/compare_steps.png}
+            \caption{PPO versus SAC win rate against environment steps (thick: mean of 3 seeds; thin: individual seeds; 20 evaluation games per point).}
+            \label{fig:compare_steps}
+        \end{figure}
+
+        \begin{figure}[H]
+            \centering
+            \includegraphics[width=\textwidth]{images/compare_time.png}
+            \caption{PPO versus SAC win rate against wall-clock training time.}
+            \label{fig:compare_time}
+        \end{figure}
+    \end{answer}
+\end{document}
