@@ -1,6 +1,6 @@
 # NTU Reinforcement Learning 2026 Fall
 
-這個 repository 收錄臺大 115-1 強化學習（Reinforcement Learning）課程的講義與三份作業。
+這個 repository 收錄臺大 115-1 強化學習（孫紹華老師）課程的講義與三份作業。
 
 內容從動態規劃開始，接著是不需要環境模型的 Monte Carlo 與 TD 學習，最後用
 Stable-Baselines3 訓練深度強化學習的 agent。
