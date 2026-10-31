@@ -2,17 +2,6 @@
 % Template modify from Alexander Soen's Student Assignment Template
 %https://www.overleaf.com/latex/templates/student-assignment-template/sjkprrdkmphg
 %-------------------------------%
-%
-% ===== 使用說明（% 開頭的行是註解，不會出現在 PDF 裡）=====
-% 1. 在 Overleaf 開助教給的 template 專案，把這個檔案的內容整個貼到 main.tex，取代原本的內容。
-% 2. 把 images/ 資料夾裡的 9 張圖上傳到 Overleaf 專案的 images/ 資料夾。
-% 3. 每一題都有「重點」註解：那是讓你看懂用的事實和數字。
-%    請用你自己的話，寫在 "Your answer here." 的位置（寫好後把 "Your answer here." 刪掉）。
-%    助教規定報告要自己寫，AI 寫的會拿很低分，所以文字部分一定要你自己寫。
-% 4. 圖和表已經放好了。\caption{TODO} 是圖表的說明文字，也請你自己寫。
-%    用不到的圖或表，整段刪掉就好。
-% 5. 如果你要用中文寫，Overleaf 的 Menu -> Compiler 要改成 XeLaTeX，
-%    並在下面加一行 \usepackage{xeCJK}。用英文寫就不用改。
 %-------------------------------%
 
 \documentclass[a4paper]{article}
@@ -62,52 +51,12 @@
     \section{2048}
 
     \begin{answer}[Q1. Given $\pi = argmaxQ$, implement Monte Carlo evaluation of $Q^\pi(s,a)$. State how you handle tile-spawn randomness, the number of rollouts, and confidence intervals. (3 pts.) ]
-        % ===== Q1 重點（給你看的，不會出現在 PDF）=====
-        % 程式：2048/mc_eval.py；每個盤面的結果：2048/report_figs/mc_q.csv
-        % - pi = argmax Q：AI 永遠選網路 Q 值最大的動作。
-        % - 要估的東西：Q^pi(s,a) = 從盤面 s 先做動作 a，之後一直照 pi 玩，拿到的折扣總報酬的期望值。
-        % - 哪些盤面：讓 pi 自己玩 3 局（種子 10000、10001、10002），每 25 步取一個盤面。
-        %   DQN 取到 74 個，Double DQN 取到 58 個。動作 a = pi(s)。
-        % - 怎麼處理「方塊隨機出現」：同一個盤面複製 100 份，每份用不同的亂數種子，
-        %   所以之後新方塊出現的位置、是 2 還是 4 都不一樣。然後對這 100 份的結果取平均。
-        % - 每一份怎麼玩：先做動作 a，之後照 pi 玩到遊戲結束（最多 20,000 步）。
-        %   報酬跟訓練時完全一樣：log2(合併分數)，非法移動 -10 並結束；折扣 gamma = 0.99。
-        % - rollout 數：每個盤面 100 次。
-        % - 信賴區間：95% CI = 平均 ± 1.96 × 標準差 / sqrt(100)。
-        %   平均的 CI 半寬：DQN 7.7、Double DQN 8.9（Q 值本身約 180-250）。
-        % 公式範例（要用就把前面的 % 拿掉）：
-        % \begin{equation}
-        %     \hat{Q}^{\pi}(s,a) = \frac{1}{N}\sum_{i=1}^{N} G_i, \qquad G_i = \sum_{t \ge 0} \gamma^{t} r^{(i)}_{t}, \qquad N = 100
-        % \end{equation}
-        % \begin{equation*}
-        %     \text{95\% CI} = \hat{Q}^{\pi}(s,a) \pm 1.96\,\frac{\hat{\sigma}}{\sqrt{N}}
-        % \end{equation*}
-        % ===== 從這裡開始，用你自己的話寫 =====
         I estimate the action-value function $Q^\pi(s,a)$ under the greedy policy $\pi(s) = \arg\max_a Q(s,a)$ using Monte Carlo rollouts. During evaluation, I run 3 games for both DQN and DDQN, recording a state every 25 steps (yielding 74 states for DQN and 58 for DDQN). For each recorded state $s$, I select the greedy action $a = \pi(s)$ and perform $N=100$ independent rollouts. To properly handle tile-spawn randomness, each rollout starts from the exact same state-action pair $(s,a)$ but uses a different random seed. This ensures that newly spawned tiles (values 2 or 4) vary naturally in position. The agent then follows the greedy policy until the game terminates or reaches 20,000 steps.
 
         For each rollout $i$, the discounted return is calculated as $G_i = \sum_{t=0}^{T_i-1} \gamma^t r_t^{(i)}$ with $\gamma = 0.99$, where the reward is based on the log-base-2 transformed merge score, with a $-10$ penalty for invalid moves, which also immediately ends the episode. The Monte Carlo estimate is simply the average return, $\hat{Q}^{\pi}(s,a) = \frac{1}{N}\sum_{i=1}^{N}G_i$. To quantify uncertainty, I compute an approximate 95\% confidence interval using the sample standard deviation $\hat{\sigma}$, given by $\hat{Q}^{\pi}(s,a) \pm 1.96\frac{\hat{\sigma}}{\sqrt{N}}$. In my experiments, the estimated action values range from approximately 24 to 255. These values drop significantly near the end of a game when losing is imminent, reaching minimums of 37 for DQN and 24 for DDQN. The average estimated values are 192 for DQN and 178 for DDQN. The average 95\% confidence interval half-widths are $\pm 7.7$ for DQN and $\pm 8.9$ for DDQN.
     \end{answer}
 
     \begin{answer}[Q2. For DQN and DDQN, plot predicted Q against MC-estimated $Q^\pi$ on states visited by $\pi$. Is there a discrepancy? Explain the difference between the two algorithms. Does a small discrepancy imply a good policy? (5 pts.)]
-        % ===== Q2 重點 =====
-        % 圖 q_vs_mc_scatter：每個點是一個盤面；橫軸 = MC 估計（橫線是 95% CI），縱軸 = 網路的 Q；虛線是 Q = MC。
-        % 圖 q_vs_mc_trajectory：同一局從頭到尾，網路的 Q（藍）和 MC 估計（橘）。
-        % 圖 fig_2048_qmean：訓練時 SB3 記錄的 train/q_mean（網路對自己選的動作預測的 Q 平均）。
-        % - 有落差：兩個都「高估」。平均 Q - MC：DQN +52.9，Double DQN +63.1（見下表）。
-        % - 落差集中在遊戲後段：每局前半段 DQN 只差 +4.8、Double DQN +27.5；
-        %   最後 20% 的步數 DQN 差 +154.7、Double DQN +138.6。
-        %   網路的 Q 幾乎一直停在 230-250，但快輸的時候實際值掉到 24-100，網路沒察覺遊戲快結束了。
-        % - 兩種演算法的差別（train_2048.py 的 DoubleDQN.next_q_values）：
-        %   目標值 y = r + gamma * Q_target(s', a*)。
-        %   DQN：a* 由 target 網路自己挑（取最大），同一個網路又挑又打分數，雜訊裡被高估的動作容易被挑中 -> 系統性偏高。
-        %   Double DQN：a* 由 online 網路挑，再由 target 網路打分數 -> 用來減少這種高估。
-        % - 我們的觀察：
-        %   訓練時 Double DQN 預測的 Q 一直比 DQN 低一點（約 50 萬步 145 vs 151、200 萬步 246 vs 261）。
-        %   但 Double DQN 的策略也比較差（最大方塊最好 512，DQN 1024），實際值（MC 平均 177.5 vs 192.3）也比較低，
-        %   所以「Q - MC」的落差並沒有變小。
-        % - 「落差小代表策略好嗎？」可以想想：一個很差、很快就輸的策略，它的 Q 有沒有可能也估得很準？
-        %   落差說的是「估得準不準」；策略好不好要看實際報酬（MC 值本身）和最大方塊。
-        % ===== 從這裡開始，用你自己的話寫 =====
         Using the states collected in Q1 (74 for DQN and 58 for DDQN), I compare the network-predicted action value $Q(s,\pi(s))$ with the Monte Carlo estimate $\hat{Q}^{\pi}(s,\pi(s))$. I define the prediction discrepancy as $\Delta(s) = Q(s,\pi(s)) - \hat{Q}^{\pi}(s,\pi(s))$, where a positive value indicates overestimation. Both algorithms exhibit Q-value overestimation, with average discrepancies of $+52.9$ for DQN and $+63.1$ for DDQN. During the first half of the episodes, the average discrepancies are relatively small ($+4.8$ for DQN and $+27.5$ for DDQN). However, during the final 20\% of the episodes, these discrepancies increase significantly to $+154.7$ and $+138.6$, respectively. This occurs because the predicted Q-values remain around 230--250, while the actual MC estimates decrease to approximately 24--100 near the end of the game, suggesting that both networks fail to accurately estimate the sharply decreasing future returns in late-game states.
 
         Regarding the difference between the two algorithms, DQN uses the target $y_{\mathrm{DQN}} = r + \gamma \max_{a'} Q_{\mathrm{target}}(s',a')$. By using the same target network to both select and evaluate the maximizing action, it often introduces overestimation bias, since $\mathbb{E}\left[\max_{a'} \hat{Q}(s',a')\right] \geq \max_{a'} \mathbb{E}\left[\hat{Q}(s',a')\right]$. DDQN mitigates this by separating action selection and evaluation: $y_{\mathrm{DDQN}} = r + \gamma Q_{\mathrm{target}}\left(s', \arg\max_{a'} Q_{\mathrm{online}}(s',a')\right)$, where the online network selects the best action and the target network evaluates it. At the end of training, DDQN indeed has a lower average predicted Q-value (246) compared to DQN (261). However, DDQN still shows a larger average discrepancy against the MC estimates in my evaluation, indicating that while DDQN reduces maximization bias theoretically, it does not guarantee perfectly accurate Q-values in every empirical run.
@@ -159,24 +108,6 @@
     \end{answer}
 
     \begin{answer}[Q3. Describe how you trained your best model (architecture, reward, tricks). (4 pts.)]
-        % ===== Q3 重點 =====
-        % 程式：2048/train_2048.py（Custom2048CNN、DoubleDQN、my_config）、2048/envs/train_2048_env.py（獎勵）
-        % - 演算法：SB3 的 DQN（用作業給的 DoubleDQN 類別，double_q=False）。Double DQN 版設定完全一樣，但成績比較差，所以交 DQN。
-        % - 網路（Custom2048CNN）：2048 能不能合併只看左右或上下相鄰的兩格，
-        %   所以第一層用 1x2（左右）和 2x1（上下）兩種卷積，各 128 個通道；
-        %   第二層再對這兩個結果各做一次 1x2 和 2x1；6 組輸出攤平接起來 -> 256 -> 256 -> 4 個動作的 Q。
-        %   參數 2,107,652（上限 500 萬，不含 target 網路）。
-        % - 獎勵：原本合併得幾分就給幾分，數字差太多（合併兩個 256 給 512）；改成 log2(合併分數)，合併兩個 256 只給 9。
-        %   非法移動（按了沒反應）-10 並結束這局，跟評分時一樣（評分時非法移動會直接結束）。
-        % - 技巧：
-        %   8 個遊戲平行跑；每個環境步做一次梯度更新（train_freq=1），比預設多；
-        %   replay buffer 改成 10 萬（預設 100 萬太佔記憶體）；
-        %   因為每一輪都重新呼叫 learn()，SB3 會把探索率重設，所以加了 schedule_timesteps 讓探索率跨整個訓練慢慢降。
-        % - 選模型：每 5 萬步玩 20 局，平均分數或平均最大方塊創新高就存檔；最後是第 32 輪（160 萬步）：20 局平均最大方塊 550、最好 1024。
-        % - 沒成功的：第一版用一般的全連接網路（256x256），練到 45 萬步最好只到 64，就改用上面的 CNN。
-        % - 結果（評分程式）：公開種子 0-99：15/15；種子 5000-5099：15/15（下表）。
-        % 圖 fig_2048_training：每一輪的平均最大方塊，DQN vs Double DQN。
-        % ===== 從這裡開始，用你自己的話寫 =====
         My best model is DQN, implemented using the provided DoubleDQN class with \texttt{double\_q=False}. Although I also trained a DDQN model with identical settings, DQN achieved superior performance. For the architecture, I use a one-hot encoded $16 \times 4 \times 4$ input, where each channel represents a specific tile value. Because merging in 2048 depends strictly on adjacent tiles, I designed a CNN using $1 \times 2$ and $2 \times 1$ convolutions with 128 channels across two convolutional stages to capture horizontal and vertical relationships. The extracted features are then flattened and passed through two fully connected layers of 256 units each, outputting the Q-values for the four possible actions. This CNN architecture contains 2,107,652 parameters (well below the 5-million limit) and was chosen because my initial attempt with a standard MLP only reached a maximum tile of 64 even after 450,000 training steps.
 
         To stabilize learning, I apply a logarithmic transformation to the merge score, which reduces the reward scale difference between large and small tiles. Specifically, the reward at step $t$ is defined as:
@@ -246,46 +177,6 @@
 
     \section{Astro Party}
     \begin{answer}[Q4. Thoroughly describe your pipeline for best performance (Be creative! Any technique is worth sharing!) (9 pts.)]
-        % ===== Q4 重點 =====
-        % 程式：astro_party/train_astro_party.py（Ace、AceFeatures、init_ace_head、my_config）、
-        %       astro_party/envs/train_astro_party_env.py（獎勵，shaping 開關）
-        % 所有實驗數字：~/rl_assignment_3-1/ace/NOTES.md
-        %
-        % 1. 從零開始的 PPO（5 個版本，換過獎勵和課程）：幾乎 0%。
-        %    要同時轉對方向、算好提前量、按下開槍才打得到人，亂試幾乎碰不到，學不起來。
-        % 2. 模仿 + PPO + 自我對戰：
-        %    - 先讓網路模仿 sniper_bot（行為複製 BC，加 DAgger 4 輪：AI 自己開，老師標註「這時候我會怎麼做」）。
-        %      小技巧：標註時假設槍永遠有子彈，「開槍」標籤從 1% 變 14%，網路才學得到開槍。
-        %    - 網路前面加 9 個算好的瞄準數字（AimFeatures：瞄準誤差、提前量、距離、星球有沒有擋住）。
-        %    - 再用 PPO 加獎勵設計（擊殺 ±50、擊落 ±15、瞄準、射擊品質、站在子彈路線上扣分）微調，最後跟自己的舊版本對打。
-        %    - 結果：rusher 74%、sniper 62%（下表）。專攻 rusher（換老師、改獎勵、加特徵）還是卡在 70-78%。
-        %    - 瓶頸：bot 閃子彈時會往前模擬 18 步，網路模仿不來。
-        % 3. 手寫戰術模組（Ace，一個觀察 -> 動作的函式）：
-        %    - 預判瞄準：預測對手接下來 1.8 秒怎麼飛（照 rusher 或 sniper 的飛法，或等速直線），對準子彈會碰到它的點。
-        %    - 散射：一組 3 發，中間、偏左 24 px、偏右 24 px，對手很難全部閃掉。
-        %    - 保持距離 480-650 px。
-        %    - 閃子彈：把 21 種「轉向 × 推進」往前模擬到每顆子彈飛完，選不會被打中、又最接近原計畫的動作。
-        %    - 對方駕駛員彈出來：撞過去或開槍，躲在星球後面就貼著星球繞。自己彈出來：躲到星球背面。
-        %    - 第一版：rusher 97.6%、sniper 93.6%（各 1000 局）。
-        % 4. 包成 SB3 模型（README 允許自訂 features extractor；助教在 Slack 說非 RL 的操作可以，只要評分程式讀得進去）：
-        %    - AceFeatures（features extractor）：輸入 84 維觀察，輸出 [觀察 84 維, 戰術模組的動作 3 維] = 87 維。
-        %      戰術模組是一般 Python，所以把「觀察 -> 動作」存起來（快取），PPO 更新時重看同一批資料就不用重算。
-        %    - policy 沒有隱藏層（pi=[]）；最後一層線性 87 -> 3，一開始設成只複製最後 3 維（init_ace_head），
-        %      所以訓練前就跟戰術模組一模一樣。value 網路 256x256。總參數 88,844（上限 200 萬）。
-        % 5. 找弱點、修正（給循環賽）：
-        %    - 拿我們以前的 RL 模型當「同學」的替身，第一版只贏 70-77%。
-        %    - 查原因：被打中時兩船只距離 120-370 px；一半以上發生在繞星球時，跟對方近距離碰頭，對方連開 3 槍。
-        %    - 修正：對手比 480 px（保持距離的下限）近的時候不繞星球，原地保持距離。
-        %    - 試了不同距離（下表），480 最好：rusher 98%、sniper 95%、兩個舊模型 95%、95%（各 500 局）。
-        %    - 另外試過「閃避時保持瞄準」、「閃避後重新判斷開槍」，都沒有幫助。
-        % 6. PPO 微調（設定見下表）：12 輪，每輪 20 萬步。對手 rusher 40%、sniper 40%、我們自己的模型 20%。
-        %    獎勵只看比賽事件（關掉以前的引導分數，因為像「亂開槍扣分」會懲罰散射故意打偏的那兩發）。
-        %    第 1 輪只訓練 value（policy 凍結），避免一開始亂估的 value 把 policy 帶壞。
-        %    結果：沒有明顯變好或變差，大多在誤差內上下跳（圖 fig_astro_finetune），第 9 輪打 sniper 掉到 86.5%。
-        % 7. 選模型：訓練程式用種子 5000-5099 評估，存的最佳是第 6 輪；再用沒用過的種子 2000-2199 測每一輪，第 6 輪也最平均 -> 交第 6 輪。
-        % 8. 最後結果：沒改過的評分程式，4 組種子都是 10/10（下表），200 局約 75 秒（上限 10 分鐘）。
-        %    打以前的 6 個 RL 模型：90-100%（圖 fig_astro_roundrobin）。
-        % ===== 從這裡開始，用你自己的話寫 =====
         I initially attempted to train a PPO agent from scratch, experimenting with five different configurations that incorporated various reward functions and curriculum learning strategies. However, almost all configurations resulted in a win rate close to 0\% due to the severe sparse reward problem. To successfully hit an opponent, the agent must simultaneously turn toward the target, predict its future position, and fire at the precise moment---a complex behavioral sequence that random exploration rarely discovers. This initial failure motivated me to incorporate expert demonstrations and domain-specific knowledge rather than relying solely on pure reinforcement learning.
 
         To address the exploration bottleneck, I first applied behavioral cloning (BC) to imitate the provided \texttt{sniper\_bot}, followed by four rounds of Dataset Aggregation (DAgger) where the agent collected states under its own policy while the expert generated corresponding action labels. To fix an issue where only about 1\% of original training labels involved firing, I modified the expert labeling process by assuming ammunition was always available during labeling, which successfully increased the firing label frequency to 14\% and taught the network when to shoot. Additionally, I engineered nine handcrafted aiming features (\texttt{AimFeatures})---including required turning angle, target lead prediction, distance to the opponent, and planetary obstruction---to explicitly provide critical geometric information. Following imitation learning, I fine-tuned the policy using PPO with reward shaping, followed by self-play against earlier versions of the agent.
@@ -339,7 +230,7 @@
                 \bottomrule
             \end{tabular}
             \end{adjustbox}
-            \caption{Win rate of each development stage against the TA bots (200 games per bot, seeds 40000--40199).}  % 200 games per bot, seeds 40000-40199, same for every row
+            \caption{Win rate of each development stage against the TA bots (200 games per bot, seeds 40000--40199).}
             \label{tab:approaches}
         \end{table}
 
@@ -355,7 +246,6 @@
             \begin{adjustbox}{max width=\textwidth}
             \begin{tabular}{lrrrr}
                 \toprule
-                % old model A = 舊的繳交模型（模仿 + PPO + 自我對戰）；old model B = 模仿 + PPO (v4)。請在 caption 說明。
                 Flank only when farther than & rusher\_bot & sniper\_bot & old model A & old model B \\
                 \midrule
                 0 px (first version) & 98\% & 94\% & 70\% & 79\% \\
@@ -367,7 +257,7 @@
                 \bottomrule
             \end{tabular}
             \end{adjustbox}
-            \caption{Effect of the minimum distance for orbiting the planet (200 games per opponent, seeds 10000--10199). Old model A: imitation + PPO + self-play; old model B: imitation + PPO (v4).}  % 200 games per opponent, seeds 10000-10199
+            \caption{Effect of the minimum distance for orbiting the planet (200 games per opponent, seeds 10000--10199). Old model A: imitation + PPO + self-play; old model B: imitation + PPO (v4).}
             \label{tab:flank}
         \end{table}
 
@@ -422,27 +312,12 @@
                 \bottomrule
             \end{tabular}
             \end{adjustbox}
-            \caption{Final model evaluated with the unmodified \texttt{eval\_astro\_party.py} on four seed sets (100 games per bot).}  % the unmodified eval_astro_party.py, run from a fresh copy of the repo
+            \caption{Final model evaluated with the unmodified \texttt{eval\_astro\_party.py} on four seed sets (100 games per bot).}
             \label{tab:final}
         \end{table}
     \end{answer}
 
     \begin{answer}[Q5. Try at least 2 RL algorithms from SB3, explain why one works better than the other. State at least one hypothesis and do clean experiments to justify/falsify them. (9 pts.)]
-        % ===== Q5 重點 =====
-        % 程式：astro_party/compare_algos.py（訓練）、astro_party/plot_compare.py（畫圖）；數據：astro_party/logs/compare_*_seed*.csv
-        % - 比較 PPO（on-policy：每批資料用幾次就丟掉）和 SAC（off-policy：資料存在 replay buffer 裡反覆用）。
-        % - 假設：SAC 會反覆利用舊資料，所以「同樣多的環境步數」下，應該比 PPO 學得快。
-        % - 乾淨的實驗：除了演算法，其他全部一樣（下表）；各跑 3 個 seed（0、1、2）；每 20 萬步用同一組種子測 20 局。
-        % - 結果（下表、圖 compare_steps 和 compare_time）：
-        %   打不會開槍的靶子：兩個最後都 100%（SAC 的 seed 1 一開始比較慢）。
-        %   打 rusher：整段訓練平均 PPO 25.8%、SAC 13.0%；200 萬步時 PPO 25%、SAC 20%。
-        %   時間：PPO 每個 seed 約 27 分鐘；SAC 要 133-157 分鐘（約 5 倍）。
-        % - 結論：假設不成立。按步數看，SAC 沒有比較快；按時間看，SAC 慢很多。
-        % - 解釋「為什麼」要你自己想。可以用的事實：
-        %   梯度更新次數：PPO 約 2 萬次（每 5,120 步做 50 次），SAC 約 39.8 萬次（每個環境步 1 次）；
-        %   SAC 跑在 GPU、PPO 跑在 CPU；
-        %   每 20 萬步只測 20 局，一條線本身會上下跳約 ±10%，所以看 3 個 seed 的平均。
-        % ===== 從這裡開始，用你自己的話寫 =====
         To evaluate different reinforcement learning algorithms from Stable-Baselines3, I compared Proximal Policy Optimization (PPO), an on-policy method, with Soft Actor-Critic (SAC), an off-policy algorithm. PPO collects trajectories under its current policy, optimizes via a clipped objective---$L^{\mathrm{CLIP}}(\theta) = \mathbb{E}_t \left[ \min\left( \rho_t(\theta)\hat{A}_t,\, \operatorname{clip}(\rho_t(\theta),1-\epsilon,1+\epsilon)\hat{A}_t \right) \right]$ where $\rho_t(\theta) = \frac{\pi_\theta(a_t|s_t)}{\pi_{\theta_{\mathrm{old}}}(a_t|s_t)}$---and discards the data after each update cycle (10 optimization epochs in my setup). In contrast, SAC stores transitions in a 1-million-entry replay buffer, sampling past experiences off-policy while using entropy regularization to encourage exploration, maximizing $J(\pi) = \mathbb{E} \left[ \sum_t \left( r(s_t,a_t) + \alpha\mathcal{H}(\pi(\cdot|s_t)) \right) \right]$. I hypothesized that SAC would demonstrate higher sample efficiency than PPO within the same number of environment interactions because its replay buffer allows repeated experience reuse, expecting it to achieve higher win rates with fewer environment steps.
 
         To test this hypothesis fairly, I designed a controlled experiment keeping all environment and architecture parameters identical: the same Astro Party environment, observation/action spaces, rewards, network architecture ($256 \times 256$ hidden layers with the \texttt{AimFeatures} extractor), discount factor ($\gamma = 0.995$), learning rate ($3 \times 10^{-4}$), and opponent distribution (50\% non-shooting rusher and 50\% standard rusher) over 2 million environment steps. Both algorithms were evaluated every 200,000 steps over 20 games across three independent training runs (seeds 0, 1, and 2), measuring both sample efficiency and wall-clock training time. The experimental settings and results are summarized in Table~\ref{tab:q5}.

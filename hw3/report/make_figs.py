@@ -4,7 +4,7 @@
 
 2048 data comes from data_2048.json (TensorBoard train/q_mean and the per-epoch eval lines
 of 2048/logs/{dqn_v2,ddqn_v2}.log). The Astro Party numbers are measured win rates, with
-where each came from noted next to it (details in ~/rl_assignment_3-1/ace/NOTES.md).
+where each came from noted next to it (details in ../ace/NOTES.md).
 """
 import json
 

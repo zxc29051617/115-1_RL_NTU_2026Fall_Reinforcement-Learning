@@ -1,14 +1,14 @@
 # Astro Party 戰術模組（Ace）實驗紀錄
 
-正式版本的程式在 `rl_assignment_3/astro_party/train_astro_party.py` 裡（`Ace`、`AceFeatures`、`init_ace_head`）。
-這個資料夾是開發和測試用的副本，不用交。
+正式版本的程式在 `astro_party/train_astro_party.py` 裡（`Ace`、`AceFeatures`、`init_ace_head`）。
+這個資料夾是開發戰術模組時用的測試程式。
 
 ## 檔案
-- `ace_bot.py`：第一版戰術模組（10/25 晚上寫的）。
+- `ace_bot.py`：第一版戰術模組。
 - `ace_v2.py`：加了 3 個可開關的修改，用來做實驗（預設全關，關掉時跟 `ace_bot.py` 完全一樣）。
 - `variant_eval.py`：拿不同設定去打 rusher、sniper 和我們以前的兩個 RL 模型，算勝率。在 `astro_party/` 裡執行。
 - `duel_eval.py`、`shots.py`、`diag.py`：第一版開發時用的測試和診斷程式。
-- `sb3_wrap_proto_tail.py` 和 `proto_eval_*.log`：「包成 SB3 模型」的第一個測試版和它的評分紀錄。
+- `pick_checkpoint.py`：用沒用過的種子評估每一輪存下的模型，挑出要交的那一個。
 
 ## 結果（勝率，平手不算贏）
 
@@ -59,7 +59,7 @@
 
 ## 訓練
 - `ppo_ace_v1`：用第一版戰術模組微調，跑到第 3 輪就停掉（換成改良版）。第 0 輪 97% / 93%，第 2 輪 98% / 96%。
-- `ppo_ace_v2`：用改良版戰術模組，PPO 微調 12 輪（每輪 20 萬步，log 在 `astro_party/logs/ppo_ace_v2.log`）。
+- `ppo_ace_v2`：用改良版戰術模組，PPO 微調 12 輪（每輪 20 萬步）。
   第 1 輪只訓練 value 網路（policy 凍結），第 2 輪起才更新 policy。
 
 每一輪的勝率（rusher / sniper）：
@@ -84,8 +84,7 @@
 第 6 輪是訓練程式自己存的最佳模型，在沒用過的種子上也最平均，所以交它。
 
 ## 最後交的模型
-`astro_party/models/model_astro_party.zip` = `models/model_astro_party_ppo_ace_v2_ep6.zip`（舊的模型備份在
-`~/rl_assignment_3-1/backup_20261026_before_ace/`）。參數 88,844 個（上限 200 萬）。
+`astro_party/models/model_astro_party.zip`，也就是第 6 輪的模型。參數 88,844 個（上限 200 萬）。
 
 用全新、沒改過的助教評分程式（10/26）：
 
